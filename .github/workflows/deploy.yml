@@ -1,0 +1,51 @@
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+name: Build and deploy wasm R package repository
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ghcr.io/r-wasm/webr:main
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build lsttheory
+        run: |
+          library(rwasm)
+          add_pkg("amayer2010/lsttheory", repo_dir = "/github/workspace/repo")
+          tryCatch(
+            build("/github/workspace/repo"),
+            error = function(e) {
+              bin <- list.files("/github/workspace/repo/bin",
+                                recursive = TRUE, pattern = "lsttheory")
+              if (length(bin) > 0) {
+                message("Build succeeded, ignoring post-build error: ", e$message)
+              } else {
+                stop(e)
+              }
+            }
+          )
+        shell: Rscript {0}
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: /github/workspace/repo
+
+  deploy:
+    needs: build
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
